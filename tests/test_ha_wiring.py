@@ -50,17 +50,33 @@ def test_async_setup_registers_fixable_service_and_serves_card(monkeypatch):
     assert fe_kwargs.get("card_filename") == init_mod.CARD_FILENAME
 
 
-def test_card_js_keeps_collected_open_across_rerenders():
-    # HA pushes `hass` on every entity change; re-rendering must not collapse
-    # the expanded Collected <details>. Guard the change-detection skip and
-    # the open-state preservation (mirrors ha-kids-learning-tracker 7f46fd6).
-    source = (
-        ROOT / "custom_components" / "dwellant_packages" / "www"
-        / "dwellant-packages-card.js"
-    ).read_text(encoding="utf-8")
-    assert "previous.states[id] === hass.states[id]" in source
-    assert "details.dp-collected" in source
-    assert "d.open = true" in source
+CARD_SOURCE = ROOT / "src" / "dwellant-packages-card.ts"
+CARD_BUNDLE = (
+    ROOT / "custom_components" / "dwellant_packages" / "www" / "dwellant-packages-card.js"
+)
+
+
+def test_card_source_uses_portal_kit_and_skips_unrelated_updates():
+    # The card is Lit + ha-portal-design-kit; the kit shell is the root (never
+    # wrapped in <ha-card>). HA pushes `hass` on every entity change, so the
+    # card re-renders only when its own entity object changed.
+    source = CARD_SOURCE.read_text(encoding="utf-8")
+    assert "from 'ha-portal-design-kit'" in source
+    assert "<ha-card" not in source
+    assert "previous.states[id] !== this.hass?.states[id]" in source
+    # Collected history lives in card state (a dialog), not in the DOM.
+    assert "_collectedOpen" in source
+    assert "customElements.get(CARD_TYPE)" in source
+
+
+def test_card_bundle_is_built_and_self_contained():
+    # HA serves the committed bundle as-is: it must define the element and
+    # carry the kit inside (no bare module imports left for the browser).
+    bundle = CARD_BUNDLE.read_text(encoding="utf-8")
+    assert "dwellant-packages-card" in bundle
+    assert "pk-card" in bundle
+    for spec in ("lit", "ha-portal-design-kit"):
+        assert f'from"{spec}"' not in bundle and f"from'{spec}'" not in bundle
 
 
 def test_entry_setup_clears_restart_issue(monkeypatch):

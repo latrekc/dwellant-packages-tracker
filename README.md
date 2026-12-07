@@ -30,8 +30,13 @@ automatically at login (central sign-in + org parsed from the authorized page).
    poll. Both notification halves toggleable. See `automations.example.yaml`
    and `blueprints/`.
 5. **Card:** `custom_components/dwellant_packages/www/dwellant-packages-card.js`
-   — per-user table (type + delivered with relative time like "5 hours ago",
-   codes/concierge never shown); collected history shows type + dates only.
+   — per-user table (description or type + delivered with relative time like
+   "7h ago", codes/concierge never shown); a **Collected** row opens the
+   collected history (type + dates only) in a dialog. Styled with
+   [ha-portal-design-kit](https://github.com/latrekc-meta/ha-portal-design-kit):
+   the Portal look when the Portal theme is selected in that browser, native
+   HA styling otherwise. Optional config: `show_collected` (default `true`),
+   `title` (default the user's email), `icon` (header tile, mdi name).
 
 ## Install (manual, no HACS)
 
@@ -58,6 +63,24 @@ an internal tracking key, never rendered), `collected` (recent first),
 - Success signal: `DwellantAuthentication` cookie (+ redirect to an
   authorized page). Logging in without the `save` nonce silently returns
   the login page again — that was the original auth bug.
+
+## Card development
+
+The card source is `src/dwellant-packages-card.ts` (Lit +
+ha-portal-design-kit, pinned to a release tag in `package.json`). esbuild
+bundles it into the served file above, which is committed — rebuild after
+every source change. Requires Node 20+ and GitHub SSH access (the kit repo is
+private).
+
+```bash
+npm install
+npm run check          # tsc --noEmit + build
+npm run deploy:check   # build, then preview the deploy
+npm run deploy         # build, then deploy (scripts/deploy.sh)
+```
+
+The Portal theme and Inter font are installed once per HA instance, not per
+card — see the kit's `docs/INTEGRATION.md`.
 
 ## Tests
 

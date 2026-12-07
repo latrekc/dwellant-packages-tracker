@@ -1,0 +1,22 @@
+{
+  "name": "dwellant-packages-card",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/dwellant-packages-card.ts --bundle --format=esm --target=es2021 --minify --outfile=custom_components/dwellant_packages/www/dwellant-packages-card.js",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run build",
+    "predeploy": "npm run build",
+    "deploy": "sh scripts/deploy.sh",
+    "predeploy:check": "npm run build",
+    "deploy:check": "sh scripts/deploy.sh --check"
+  },
+  "dependencies": {
+    "ha-portal-design-kit": "github:latrekc-meta/ha-portal-design-kit#v0.1.0",
+    "lit": "^3.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "typescript": "~6.0.3"
+  }
+}

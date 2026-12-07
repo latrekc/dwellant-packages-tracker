@@ -148,6 +148,7 @@ class DwellantPackagesSensor(CoordinatorEntity[DwellantCoordinator], SensorEntit
                 "delivery_time_raw": i.get("delivery_time_raw"),
                 "concierge": i.get("concierge"),
                 "collected_at": i.get("collected_at"),
+                "icon": i.get("icon"),
                 ATTR_EMAIL_FOUND: bool(i.get("email_found")),
             }
             if i.get("description"):

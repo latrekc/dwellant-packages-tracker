@@ -29,3 +29,6 @@ ENV/
 # Local secrets — deploy tokens, targets, credentials. Never commit.
 .env
 .env.local
+
+# Card build tooling (the bundled card in www/ IS committed).
+node_modules/

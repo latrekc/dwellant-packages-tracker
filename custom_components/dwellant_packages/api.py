@@ -66,6 +66,11 @@ def _has_auth_cookie(session: aiohttp.ClientSession) -> bool:
     return False
 
 
+def _portal_unavailable(status: int) -> bool:
+    """5xx / 429 mean the portal is down or throttling, not bad credentials."""
+    return status >= 500 or status == 429
+
+
 def _login_error_hint(html: str) -> str:
     """Extract a short server-side error hint (no credentials) from a login page."""
     try:
@@ -136,6 +141,7 @@ class DwellantClient:
         try:
             async with session.get(LOGIN_URL, timeout=30) as resp:
                 login_html = await resp.text()
+                get_status = resp.status
                 _LOGGER.debug(
                     "Dwellant login GET for %s status=%s len=%d cookies=%s",
                     self.email,
@@ -145,6 +151,8 @@ class DwellantClient:
                 )
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(f"GET login page failed: {err}") from err
+        if _portal_unavailable(get_status):
+            raise CannotConnect(f"Login page HTTP {get_status}")
 
         nonce = extract_save_nonce(login_html)
         _LOGGER.debug(
@@ -172,6 +180,7 @@ class DwellantClient:
                 allow_redirects=True,
             ) as resp:
                 body = await resp.text()
+                post_status = resp.status
                 final_url = str(resp.url)
                 history = [str(r.url) for r in resp.history]
                 authed = _has_auth_cookie(session)
@@ -189,6 +198,10 @@ class DwellantClient:
                 )
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(f"POST login failed: {err}") from err
+        # An error page has no auth cookie either; without this check an
+        # outage would be reported as bad credentials and trigger reauth.
+        if _portal_unavailable(post_status):
+            raise CannotConnect(f"POST login HTTP {post_status}")
 
         if not authed or looks_like_login_page(body):
             _LOGGER.debug(

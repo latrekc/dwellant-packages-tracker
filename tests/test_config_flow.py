@@ -117,6 +117,43 @@ def test_change_password_portal_down_keeps_entry(monkeypatch):
     flow.hass.config_entries.async_update_entry.assert_not_called()
 
 
+def test_remove_user_keeps_options():
+    flow = _options_flow(_entry())
+
+    result = asyncio.run(flow.async_step_remove_user({"email": BOB["email"]}))
+
+    _, kwargs = flow.hass.config_entries.async_update_entry.call_args
+    assert [u["email"] for u in kwargs["data"]["users"]] == [ALICE["email"]]
+    assert result["data"] == OPTIONS
+
+
+def test_imap_update_keeps_options():
+    flow = _options_flow(_entry())
+
+    # Blank app password = disable enrichment; no live IMAP check.
+    result = asyncio.run(
+        flow.async_step_imap({"email": ALICE["email"], "imap_password": ""})
+    )
+
+    _, kwargs = flow.hass.config_entries.async_update_entry.call_args
+    assert "imap_password" not in kwargs["data"]["users"][0]
+    assert result["data"] == OPTIONS
+
+
+def test_add_user_keeps_options(monkeypatch):
+    _patch_login(monkeypatch)
+    flow = _options_flow(_entry())
+
+    asyncio.run(
+        flow.async_step_add_user({"email": "carol@example.com", "password": "pw"})
+    )
+    result = asyncio.run(flow.async_step_add_imap({"imap_password": ""}))
+
+    _, kwargs = flow.hass.config_entries.async_update_entry.call_args
+    assert kwargs["data"]["users"][-1]["email"] == "carol@example.com"
+    assert result["data"] == OPTIONS
+
+
 def test_reauth_persists_new_password_without_mutating_entry(monkeypatch):
     _patch_login(monkeypatch)
     entry = _entry()

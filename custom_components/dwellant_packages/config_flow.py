@@ -296,6 +296,14 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, entry: config_entries.ConfigEntry) -> None:
         self._entry = entry
 
+    def _async_finish_keep_options(self):
+        """Finish a step that only changed entry.data.
+
+        The options flow result replaces entry.options, so an empty dict
+        would reset polling/notify settings back to their defaults.
+        """
+        return self.async_create_entry(title="", data=dict(self._entry.options))
+
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
             step_id="init",
@@ -398,7 +406,7 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
             self._entry, data={**self._entry.data, CONF_USERS: users}
         )
         self._pending_user = None
-        return self.async_create_entry(title="", data={})
+        return self._async_finish_keep_options()
 
     async def async_step_imap(self, user_input=None):
         """Add/update IMAP enrichment for an existing user."""
@@ -483,7 +491,7 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
         self.hass.config_entries.async_update_entry(
             self._entry, data={**self._entry.data, CONF_USERS: updated}
         )
-        return self.async_create_entry(title="", data={})
+        return self._async_finish_keep_options()
 
     async def async_step_change_password(self, user_input=None):
         """Change one user's portal password; IMAP settings are untouched."""
@@ -535,9 +543,7 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
         self.hass.config_entries.async_update_entry(
             self._entry, data={**self._entry.data, CONF_USERS: updated}
         )
-        # Keep existing options: an empty dict would reset polling/notify
-        # settings back to their defaults.
-        return self.async_create_entry(title="", data=dict(self._entry.options))
+        return self._async_finish_keep_options()
 
     async def async_step_remove_user(self, user_input=None):
         users = self._entry.data.get(CONF_USERS, [])
@@ -558,7 +564,7 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
         self.hass.config_entries.async_update_entry(
             self._entry, data={**self._entry.data, CONF_USERS: remaining}
         )
-        return self.async_create_entry(title="", data={})
+        return self._async_finish_keep_options()
     async def async_step_settings(self, user_input=None):
         data = self._entry.data
         opts = self._entry.options

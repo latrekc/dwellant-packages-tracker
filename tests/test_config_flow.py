@@ -11,6 +11,8 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import AsyncMock, MagicMock
 
+from homeassistant.config_entries import ConfigEntryState
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -92,6 +94,32 @@ def test_change_password_updates_only_portal_password(monkeypatch):
     assert result["data"] == OPTIONS
 
 
+def test_change_password_reloads_entry_after_failed_setup(monkeypatch):
+    _patch_login(monkeypatch)
+    entry = _entry()
+    entry.state = ConfigEntryState.SETUP_ERROR
+    flow = _options_flow(entry)
+
+    asyncio.run(
+        flow.async_step_change_password({"email": BOB["email"], "password": "new"})
+    )
+
+    flow.hass.config_entries.async_schedule_reload.assert_called_once_with("entry1")
+
+
+def test_change_password_loaded_entry_leaves_reload_to_listener(monkeypatch):
+    _patch_login(monkeypatch)
+    entry = _entry()
+    entry.state = ConfigEntryState.LOADED
+    flow = _options_flow(entry)
+
+    asyncio.run(
+        flow.async_step_change_password({"email": BOB["email"], "password": "new"})
+    )
+
+    flow.hass.config_entries.async_schedule_reload.assert_not_called()
+
+
 def test_change_password_rejected_keeps_entry(monkeypatch):
     _patch_login(monkeypatch, InvalidAuth("nope"))
     flow = _options_flow(_entry())
@@ -152,6 +180,24 @@ def test_add_user_keeps_options(monkeypatch):
     _, kwargs = flow.hass.config_entries.async_update_entry.call_args
     assert kwargs["data"]["users"][-1]["email"] == "carol@example.com"
     assert result["data"] == OPTIONS
+
+
+def test_reauth_start_shows_form_not_entry_data(monkeypatch):
+    # HA calls async_step_reauth(entry_data) with the entry's stored data
+    # ({"users": [...], ...}), which must not be treated as form input.
+    login = _patch_login(monkeypatch)
+    entry = _entry()
+    flow = config_flow.DwellantConfigFlow()
+    flow.hass = MagicMock()
+    flow.handler = DOMAIN
+    flow.flow_id = "flow1"
+    flow.context = {"entry_id": entry.entry_id, "source": "reauth"}
+
+    result = asyncio.run(flow.async_step_reauth(dict(entry.data)))
+
+    assert result["type"] == "form"
+    assert result["step_id"] == "reauth_confirm"
+    login.assert_not_awaited()
 
 
 def test_reauth_persists_new_password_without_mutating_entry(monkeypatch):

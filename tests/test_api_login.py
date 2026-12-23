@@ -5,6 +5,7 @@ An InvalidAuth becomes ConfigEntryAuthFailed (reauth, polling stops), so a
 """
 
 import asyncio
+import re
 import sys
 from pathlib import Path
 
@@ -80,6 +81,31 @@ def test_sign_in_post_outage_is_cannot_connect(status):
     )
     with pytest.raises(CannotConnect):
         _login(session)
+
+
+def test_maintenance_page_with_200_is_cannot_connect():
+    maintenance = (
+        "<html><head><title>Down for maintenance</title></head>"
+        "<body>We'll be back shortly.</body></html>"
+    )
+    session = _FakeSession(
+        _FakeResponse(200, maintenance, url="https://secure.dwellant.com/Offline")
+    )
+    with pytest.raises(CannotConnect) as exc:
+        _login(session)
+    message = str(exc.value)
+    assert "no sign-in form" in message
+    assert "Down for maintenance" in message
+    assert "/Offline" in message
+    assert not session.posted
+
+
+def test_sign_in_form_without_nonce_reports_layout_change():
+    no_nonce = re.sub(r'<input[^>]*name="save"[^>]*>', "", LOGIN_HTML)
+    session = _FakeSession(_FakeResponse(200, no_nonce))
+    with pytest.raises(CannotConnect, match="Sign-in form changed"):
+        _login(session)
+    assert not session.posted
 
 
 def test_rejected_credentials_still_invalid_auth():

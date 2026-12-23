@@ -52,9 +52,10 @@
     "step": {
       "init": {
         "title": "Manage Dwellant users and settings",
-        "description": "Add/remove portal users or change polling and notification settings.",
+        "description": "Add/remove portal users, change a portal password, or change polling and notification settings.",
         "menu_options": {
           "add_user": "Add user",
+          "change_password": "Change portal password",
           "remove_user": "Remove user",
           "imap": "Package descriptions via email",
           "settings": "Polling and notifications"
@@ -66,6 +67,14 @@
         "data": {
           "email": "Email or display name",
           "password": "Password"
+        }
+      },
+      "change_password": {
+        "title": "Change portal password",
+        "description": "Update the Dwellant portal password for a user. The new password is checked against the portal; email lookup (IMAP) settings are kept as they are.",
+        "data": {
+          "email": "User",
+          "password": "New portal password"
         }
       },
       "remove_user": {
@@ -102,7 +111,8 @@
       "unknown": "Unexpected error. Check the logs for details."
     },
     "abort": {
-      "entry_deleted": "Last user removed; the integration was deleted."
+      "entry_deleted": "Last user removed; the integration was deleted.",
+      "no_users": "No users configured."
     }
   },
   "entity": {

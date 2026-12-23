@@ -265,7 +265,9 @@ class DwellantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors={"base": "unknown"},
             )
         if entry is not None:
-            users = list(entry.data.get(CONF_USERS, []))
+            # Copy each user dict: mutating entry.data in place makes
+            # async_update_entry see no change, so nothing is persisted.
+            users = [dict(u) for u in entry.data.get(CONF_USERS, [])]
             updated = False
             for user in users:
                 if str(user.get(CONF_EMAIL, "")).strip().lower() == email.lower():
@@ -297,7 +299,13 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["add_user", "remove_user", "imap", "settings"],
+            menu_options=[
+                "add_user",
+                "change_password",
+                "remove_user",
+                "imap",
+                "settings",
+            ],
         )
 
     async def async_step_add_user(self, user_input=None):
@@ -476,6 +484,60 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
             self._entry, data={**self._entry.data, CONF_USERS: updated}
         )
         return self.async_create_entry(title="", data={})
+
+    async def async_step_change_password(self, user_input=None):
+        """Change one user's portal password; IMAP settings are untouched."""
+        users = self._entry.data.get(CONF_USERS, [])
+        if not users:
+            return self.async_abort(reason="no_users")
+        emails = [str(u.get(CONF_EMAIL, "")) for u in users]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_EMAIL): vol.In(emails),
+                vol.Required(CONF_PASSWORD): TextSelector(
+                    TextSelectorConfig(
+                        type=TextSelectorType.PASSWORD, autocomplete="new-password"
+                    )
+                ),
+            }
+        )
+        if user_input is None:
+            return self.async_show_form(step_id="change_password", data_schema=schema)
+        target = str(user_input[CONF_EMAIL])
+        try:
+            await _validate_login(self.hass, target, user_input[CONF_PASSWORD])
+        except InvalidAuth:
+            return self.async_show_form(
+                step_id="change_password",
+                data_schema=schema,
+                errors={"base": "invalid_auth"},
+            )
+        except CannotConnect:
+            return self.async_show_form(
+                step_id="change_password",
+                data_schema=schema,
+                errors={"base": "cannot_connect"},
+            )
+        except Exception:
+            _LOGGER.exception("Unexpected login validation error")
+            return self.async_show_form(
+                step_id="change_password",
+                data_schema=schema,
+                errors={"base": "unknown"},
+            )
+        updated = [
+            {**u, CONF_PASSWORD: user_input[CONF_PASSWORD]}
+            if str(u.get(CONF_EMAIL, "")) == target
+            else u
+            for u in users
+        ]
+        _LOGGER.info("Dwellant portal password changed for %s", target)
+        self.hass.config_entries.async_update_entry(
+            self._entry, data={**self._entry.data, CONF_USERS: updated}
+        )
+        # Keep existing options: an empty dict would reset polling/notify
+        # settings back to their defaults.
+        return self.async_create_entry(title="", data=dict(self._entry.options))
 
     async def async_step_remove_user(self, user_input=None):
         users = self._entry.data.get(CONF_USERS, [])

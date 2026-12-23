@@ -228,10 +228,14 @@ class DwellantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
-    async def async_step_reauth(self, user_input=None):
-        """Triggered by ConfigEntryAuthFailed; updates the affected user."""
+    async def async_step_reauth(self, entry_data):
+        """Triggered by ConfigEntryAuthFailed; updates the affected user.
+
+        HA passes the entry's stored data here, not form input, so always
+        start with an empty reauth form.
+        """
         self.context["reauth"] = True
-        return await self.async_step_reauth_confirm(user_input)
+        return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input=None):
         entry = self.hass.config_entries.async_get_entry(
@@ -543,6 +547,10 @@ class DwellantOptionsFlow(config_entries.OptionsFlow):
         self.hass.config_entries.async_update_entry(
             self._entry, data={**self._entry.data, CONF_USERS: updated}
         )
+        if self._entry.state is not config_entries.ConfigEntryState.LOADED:
+            # Setup failed (e.g. on the old password), so the update listener
+            # that normally reloads on data changes was never registered.
+            self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
         return self._async_finish_keep_options()
 
     async def async_step_remove_user(self, user_input=None):

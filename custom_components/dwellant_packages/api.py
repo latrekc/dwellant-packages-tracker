@@ -67,8 +67,24 @@ def _has_auth_cookie(session: aiohttp.ClientSession) -> bool:
 
 
 def _portal_unavailable(status: int) -> bool:
-    """5xx / 429 mean the portal is down or throttling, not bad credentials."""
+    """5xx / 429 mean the portal is down or throttling, not bad credentials.
+
+    A 200 maintenance page is caught later, by the missing save nonce.
+    """
     return status >= 500 or status == 429
+
+
+def _page_title(html: str) -> str:
+    """Short <title> of a page, for logging what the portal served instead."""
+    try:
+        from bs4 import BeautifulSoup
+
+        tag = BeautifulSoup(html or "", "html.parser").title
+    except Exception:  # noqa: BLE001
+        return ""
+    if not tag:
+        return ""
+    return " ".join(tag.get_text(" ", strip=True).split())[:100]
 
 
 def _login_error_hint(html: str) -> str:
@@ -142,6 +158,7 @@ class DwellantClient:
             async with session.get(LOGIN_URL, timeout=30) as resp:
                 login_html = await resp.text()
                 get_status = resp.status
+                get_url = str(resp.url)
                 _LOGGER.debug(
                     "Dwellant login GET for %s status=%s len=%d cookies=%s",
                     self.email,
@@ -161,7 +178,15 @@ class DwellantClient:
             nonce is not None,
         )
         if not nonce:
-            raise CannotConnect("Sign-in form changed: no save nonce found")
+            if looks_like_login_page(login_html):
+                raise CannotConnect("Sign-in form changed: no save nonce found")
+            # HTTP 200 without any sign-in form: a maintenance/outage page
+            # (possibly after a redirect), not a layout change.
+            raise CannotConnect(
+                f"Portal served no sign-in form (HTTP {get_status}, "
+                f"url={get_url}, title={_page_title(login_html)!r}); "
+                "likely maintenance"
+            )
 
         form = {
             "save": nonce,

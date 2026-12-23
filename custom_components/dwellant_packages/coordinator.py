@@ -181,9 +181,6 @@ class DwellantCoordinator(DataUpdateCoordinator[dict]):
         opts = _options(self._entry)
         self.update_interval = timedelta(minutes=opts[CONF_SCAN_INTERVAL])
         await self.async_config_entry_first_refresh()
-        opts = _options(self._entry)
-        self.update_interval = timedelta(minutes=opts[CONF_SCAN_INTERVAL])
-        await self.async_config_entry_first_refresh()
 
     async def _async_update_data(self) -> dict:
         self._sync_clients()
@@ -512,7 +509,8 @@ class DwellantCoordinator(DataUpdateCoordinator[dict]):
         )
 
     async def async_shutdown(self) -> None:
-        """Close all owned per-user sessions (on entry unload)."""
+        """Stop refreshes, then close all owned per-user sessions (on unload)."""
+        await super().async_shutdown()
         for client in self._clients.values():
             await client.async_close()
 

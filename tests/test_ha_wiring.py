@@ -1,11 +1,11 @@
 """HA-side wiring tests: the integration delegates to ha_deploy_kit.ha.
 
 No ``hass`` fixture is available on this Python, so these verify the *seam*:
-``async_setup`` registers the restart service (fixable, for the one-click card)
+``async_setup`` registers the restart service (always fixable since kit 0.8.0)
 and delegates card serving to the kit's ``async_setup_frontend`` (content-hash
-cache busting on dev, version pin on release), and
-``repairs.async_create_fix_flow`` delegates to the library's opt-in restart flow
-(restart only on explicit submit, which is the library's own tested contract).
+cache busting on dev, version pin on release), and ``repairs`` re-exports the
+kit's ``async_create_fix_flow`` (restart only on explicit submit, which is the
+library's own tested contract).
 """
 
 import asyncio
@@ -21,7 +21,7 @@ from custom_components.dwellant_packages import repairs
 from custom_components.dwellant_packages.const import DOMAIN
 
 
-def test_async_setup_registers_fixable_service_and_serves_card(monkeypatch):
+def test_async_setup_registers_restart_service_and_serves_card(monkeypatch):
     calls = {}
 
     def fake_register_service(hass, domain, **kwargs):
@@ -42,7 +42,7 @@ def test_async_setup_registers_fixable_service_and_serves_card(monkeypatch):
     svc_hass, svc_domain, svc_kwargs = calls["service"]
     assert svc_hass is hass
     assert svc_domain == DOMAIN
-    assert svc_kwargs.get("fixable") is True  # one-click Repairs card
+    assert "fixable" not in svc_kwargs  # removed in kit 0.8.0 (always fixable)
 
     fe_hass, fe_kwargs = calls["frontend"]
     assert fe_hass is hass
@@ -91,24 +91,19 @@ def test_entry_setup_clears_restart_issue(monkeypatch):
     assert cleared == [DOMAIN]
 
 
-def test_repairs_delegates_restart_flow_to_library():
+def test_repairs_reexports_library_fix_flow():
+    from ha_deploy_kit.ha import async_create_fix_flow
+
+    assert repairs.async_create_fix_flow is async_create_fix_flow
+
+
+def test_repairs_routes_restart_and_other_issues():
+    from homeassistant.components.repairs import ConfirmRepairFlow
+
     hass = MagicMock()
-    # Known restart issue -> a flow; unknown issue -> None (library contract).
-    flow = asyncio.run(repairs.async_create_fix_flow(hass, "restart_required"))
-    assert flow is not None
-    assert asyncio.run(repairs.async_create_fix_flow(hass, "something_else")) is None
-
-
-def test_repairs_passes_issue_id_through(monkeypatch):
-    seen = {}
-    sentinel = object()
-
-    def fake_flow(hass, issue_id, data=None):
-        seen["args"] = (hass, issue_id, data)
-        return sentinel
-
-    monkeypatch.setattr(repairs, "async_create_restart_fix_flow", fake_flow)
-    hass = MagicMock()
-    result = asyncio.run(repairs.async_create_fix_flow(hass, "restart_required", {"k": "v"}))
-    assert result is sentinel
-    assert seen["args"] == (hass, "restart_required", {"k": "v"})
+    # Restart issue -> the kit's restart flow; any other issue (e.g. the IMAP
+    # auth issue) -> HA's plain confirm flow, never None.
+    flow = asyncio.run(repairs.async_create_fix_flow(hass, "restart_required", None))
+    assert flow is not None and not isinstance(flow, ConfirmRepairFlow)
+    other = asyncio.run(repairs.async_create_fix_flow(hass, "imap_auth_x_y", None))
+    assert isinstance(other, ConfirmRepairFlow)

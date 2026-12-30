@@ -22,13 +22,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register the restart service and serve the Lovelace card (global setup).
 
     The service is registered idempotently with an empty schema and raises a
-    one-click (fixable) "Restart required" Repairs issue — the deploy script
-    calls it over the HA API after a backend change. The card is served from
+    one-click (always fixable) "Restart required" Repairs issue — the deploy
+    script calls it over the HA API after a backend change. It requires the
+    ``repairs`` platform (repairs.py). The card is served from
     the component's ``www`` dir with content-hashed cache busting (dev
     channel) or version pinning (release); see ha-deploy-kit's
     ``async_setup_frontend``.
     """
-    async_register_restart_service(hass, DOMAIN, fixable=True)
+    async_register_restart_service(hass, DOMAIN)
     await async_setup_frontend(hass, domain=DOMAIN, card_filename=CARD_FILENAME)
     return True
 
